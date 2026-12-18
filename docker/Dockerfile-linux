@@ -1,0 +1,35 @@
+# Usage
+# -----
+# First, build the docker image:
+#     docker build --tag 'caretube-build-linux' --file ./docker/Dockerfile-linux --target build --progress plain .
+# Then, run it to build caretube:
+#     docker run --volume /tmp/caretube:/app/build caretube-build-linux
+# The build files will end up in `/tmp/caretube`.
+# You may choose another directory; just replace it in the `docker run` command above.
+
+ARG NODE_VERSION="24"
+ARG PNPM_VERSION="11"
+
+FROM ghcr.io/pnpm/pnpm:${PNPM_VERSION} AS pnpm
+
+FROM node:${NODE_VERSION}-trixie AS build
+
+WORKDIR /app
+
+# I. Install system dependencies
+# TBD: install libarchive-tools ?
+
+# II. Install pnpm
+COPY --from=pnpm /opt/pnpm /opt/pnpm
+RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done
+
+# III. Install pnpm dependencies
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .
+RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm \
+    pnpm install --store-dir /var/cache/pnpm --frozen-lockfile
+
+# IV. Grab the source files
+COPY . .
+
+# Generated builds end up in ./build/
+ENTRYPOINT ["pnpm", "run", "build"]
